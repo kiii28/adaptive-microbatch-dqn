@@ -1,0 +1,62 @@
+services:
+  kafka:
+    image: apache/kafka:4.4.0
+    container_name: amb-kafka
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      CLUSTER_ID: "4L6g3nShT-eMCtK--X86sw"
+
+      # 3 listener: host Windows (9092), jaringan Docker/Spark (19092), KRaft controller (29093)
+      KAFKA_LISTENERS: "PLAINTEXT_HOST://0.0.0.0:9092,PLAINTEXT://0.0.0.0:19092,CONTROLLER://0.0.0.0:29093"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT_HOST://localhost:9092,PLAINTEXT://kafka:19092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@localhost:29093"
+
+      # Pengaturan single-node agar topik internal tidak gagal replikasi
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+      # Matikan auto-create supaya topik selalu dibuat eksplisit dengan jumlah partisi tetap
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_RETENTION_HOURS: 2
+      # Subdirektori khusus menghindari error direktori lost+found di volume baru
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data/logs"
+      KAFKA_HEAP_OPTS: "-Xms512M -Xmx1G"
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+
+  spark:
+    image: apache/spark:3.5.10-scala2.12-java11-python3-r-ubuntu
+    container_name: amb-spark
+    working_dir: /app
+    command: ["sleep", "infinity"]
+    depends_on:
+      - kafka
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 3G
+    volumes:
+      - ../controller:/app/controller
+      - ../logs:/app/logs
+      - ../weights:/app/weights
+      - spark_ivy:/home/spark/.ivy2
+
+volumes:
+  kafka_data:
+  spark_ivy:

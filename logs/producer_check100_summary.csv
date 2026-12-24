@@ -1,0 +1,2 @@
+label,mode,fase,durasi_target_detik,durasi_aktual_detik,laju_target_rps,laju_aktual_rps,target_rekaman,pesan_terkirim,pesan_gagal,rata_ukuran_byte,status_audit
+check100,check,1,5,5.003,20,19.99,100,100,0,256.0,PASS

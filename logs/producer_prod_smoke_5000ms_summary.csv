@@ -1,0 +1,4 @@
+label,mode,fase,durasi_target_detik,durasi_aktual_detik,laju_target_rps,laju_aktual_rps,target_rekaman,pesan_terkirim,pesan_gagal,rata_ukuran_byte,status_audit
+prod_smoke_5000ms,smoke,1,60,60.037,500,499.69,30000,30000,0,256.0,PASS
+prod_smoke_5000ms,smoke,2,60,60.011,2500,2499.54,150000,150000,0,256.0,PASS
+prod_smoke_5000ms,smoke,3,60,60.045,6000,5995.53,360000,360000,0,256.0,PASS

@@ -1,0 +1,21 @@
+RUN_START 2026-12-24 20:25:14 | mode=smoke | label=prod_smoke_5000ms | jitter=0.0
+  [Fase 1] t= 10.0/60s | terkirim=5,000/30,000 | laju=500.0 rec/s | err=0
+  [Fase 1] t= 20.0/60s | terkirim=10,001/30,000 | laju=500.0 rec/s | err=0
+  [Fase 1] t= 30.0/60s | terkirim=15,001/30,000 | laju=500.0 rec/s | err=0
+  [Fase 1] t= 40.0/60s | terkirim=20,001/30,000 | laju=500.0 rec/s | err=0
+  [Fase 1] t= 50.0/60s | terkirim=25,002/30,000 | laju=500.0 rec/s | err=0
+--> Selesai Fase 1: 30,000 pesan dalam 60.04s (499.7 rec/s vs target 500) | rata-rata 256.0 B | err=0 | PASS
+  [Fase 2] t= 10.0/60s | terkirim=25,001/150,000 | laju=2,499.9 rec/s | err=0
+  [Fase 2] t= 20.0/60s | terkirim=50,003/150,000 | laju=2,500.0 rec/s | err=0
+  [Fase 2] t= 30.0/60s | terkirim=75,004/150,000 | laju=2,500.0 rec/s | err=0
+  [Fase 2] t= 40.0/60s | terkirim=100,006/150,000 | laju=2,500.0 rec/s | err=0
+  [Fase 2] t= 50.0/60s | terkirim=125,007/150,000 | laju=2,500.0 rec/s | err=0
+--> Selesai Fase 2: 150,000 pesan dalam 60.01s (2,499.5 rec/s vs target 2,500) | rata-rata 256.0 B | err=0 | PASS
+  [Fase 3] t= 10.0/60s | terkirim=60,003/360,000 | laju=5,999.9 rec/s | err=0
+  [Fase 3] t= 20.0/60s | terkirim=120,005/360,000 | laju=6,000.0 rec/s | err=0
+  [Fase 3] t= 30.0/60s | terkirim=180,007/360,000 | laju=6,000.0 rec/s | err=0
+  [Fase 3] t= 40.0/60s | terkirim=240,010/360,000 | laju=6,000.0 rec/s | err=0
+  [Fase 3] t= 50.0/60s | terkirim=300,012/360,000 | laju=6,000.0 rec/s | err=0
+--> Selesai Fase 3: 360,000 pesan dalam 60.04s (5,995.5 rec/s vs target 6,000) | rata-rata 256.0 B | err=0 | PASS
+RUN_END   2026-12-24 20:28:14 | total_terkirim=540,000 | total_err=0
+Ringkasan audit tersimpan di: logs\producer_prod_smoke_5000ms_summary.csv

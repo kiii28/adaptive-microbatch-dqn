@@ -1,0 +1,234 @@
+﻿=== TREE ===
+analysis
+controller
+docker
+generator
+logs
+weights
+controller\telemetry.py
+docker\docker-compose.yml
+generator\producer.py
+logs\hwinfo_idle_60s.CSV
+logs\hwinfo_idle_60s_2.CSV
+logs\hwinfo_idle_60s_3.CSV
+logs\producer_check100_summary.csv
+logs\producer_smoke_test_summary.csv
+logs\telemetry_check_offset.csv
+logs\telemetry_idle_60s.csv
+logs\telemetry_idle_clean_60s.csv
+logs\telemetry_idle_final_60s.csv
+
+=== COMPOSE / DOCKERFILE ===
+
+--- D:\adaptive-microbatch-dqn\docker\docker-compose.yml ---
+services:
+  kafka:
+    image: apache/kafka:4.4.0
+    container_name: amb-kafka
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      CLUSTER_ID: "4L6g3nShT-eMCtK--X86sw"
+
+      # 3 listener: host Windows (9092), jaringan Docker/Spark (19092), KRaft controller (29093)
+      KAFKA_LISTENERS: "PLAINTEXT_HOST://0.0.0.0:9092,PLAINTEXT://0.0.0.0:19092,CONTROLLER://0.0.0.0:29093"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT_HOST://localhost:9092,PLAINTEXT://kafka:19092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@localhost:29093"
+
+      # Pengaturan single-node agar topik internal tidak gagal replikasi
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+      # Matikan auto-create supaya topik selalu dibuat eksplisit dengan jumlah partisi tetap
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_RETENTION_HOURS: 2
+      # Subdirektori khusus menghindari error direktori lost+found di volume baru
+      KAFKA_LOG_DIRS: "/var/lib/kafka/data/logs"
+      KAFKA_HEAP_OPTS: "-Xms512M -Xmx1G"
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+
+  spark:
+    image: apache/spark:3.5.10-scala2.12-java11-python3-r-ubuntu
+    container_name: amb-spark
+    working_dir: /app
+    command: ["sleep", "infinity"]
+    depends_on:
+      - kafka
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 3G
+    volumes:
+      - ../controller:/app/controller
+      - ../logs:/app/logs
+      - ../weights:/app/weights
+      - spark_ivy:/home/spark/.ivy2
+
+volumes:
+  kafka_data:
+  spark_ivy:
+
+=== DOCKER PS ===
+NAMES       IMAGE                                                   PORTS                                         STATUS
+amb-spark   apache/spark:3.5.10-scala2.12-java11-python3-r-ubuntu                                                 Up 59 minutes
+amb-kafka   apache/kafka:4.4.0                                      0.0.0.0:9092->9092/tcp, [::]:9092->9092/tcp   Up 59 minutes
+
+=== AMB-SPARK INSPECT ===
+Image=apache/spark:3.5.10-scala2.12-java11-python3-r-ubuntu WorkDir=/app Entrypoint=[/opt/entrypoint.sh] Cmd=[sleep infinity] NanoCPUs=2000000000 MemBytes=3221225472
+D:\adaptive-microbatch-dqn\controller -> /app/controller (true)
+D:\adaptive-microbatch-dqn\logs -> /app/logs (true)
+D:\adaptive-microbatch-dqn\weights -> /app/weights (true)
+/var/lib/docker/volumes/docker_spark_ivy/_data -> /home/spark/.ivy2 (true)
+
+
+=== AMB-SPARK ENV & BINARIES ===
+
+PATH=/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+JAVA_HOME=/opt/java/openjdk
+JAVA_VERSION=jdk-11.0.33+10
+SPARK_TGZ_URL=https://www.apache.org/dyn/closer.lua/spark/spark-3.5.10/spark-3.5.10-bin-hadoop3.tgz?action=download
+SPARK_TGZ_ASC_URL=https://www.apache.org/dyn/closer.lua/spark/spark-3.5.10/spark-3.5.10-bin-hadoop3.tgz.asc?action=down
+load
+SPARK_HOME=/opt/spark
+R_HOME=/usr/lib/R
+HOME=/nonexistent
+/opt/java/openjdk/bin/java
+/usr/bin/python3
+/opt/spark/bin/spark-submit
+Python 3.10.12
+
+=== CONTROLLER/TELEMETRY.PY (LINE 44+) ===
+    def get_group_committed_offset(self, group_id: str) -> int:
+        """Opsional: membaca offset committed milik consumer group lain."""
+        probe = Consumer({
+            "bootstrap.servers": self.consumer._conf if hasattr(self.consumer, "_conf") else "localhost:9092",
+            "group.id": group_id,
+            "enable.auto.commit": False,
+        })
+        try:
+            committed = probe.committed(self.partitions, timeout=5.0)
+            return sum(max(0, tp.offset) for tp in committed if tp.offset != OFFSET_INVALID)
+        finally:
+            probe.close()
+
+    def sample_state(self, committed_offset: int | None = None, last_latency_ms: float = 0.0) -> dict:
+        now = time.perf_counter()
+        dt = max(1e-6, now - self.prev_ts)
+        end_offset = self.get_total_end_offset()
+
+        delta_msgs = max(0, end_offset - self.prev_end_offset)
+        arrival_rate_rps = delta_msgs / dt
+
+        if committed_offset is None:
+            queue_lag = 0
+        else:
+            queue_lag = max(0, end_offset - committed_offset)
+
+        cpu_util_pct = psutil.cpu_percent(interval=None)
+        mem_util_pct = psutil.virtual_memory().percent
+
+        self.prev_end_offset = end_offset
+        self.prev_ts = now
+
+        return {
+            "wall_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "timestamp_ms": time.time_ns() // 1_000_000,
+            "dt_s": round(dt, 3),
+            "end_offset": end_offset,
+            "delta_msgs": delta_msgs,
+            "arrival_rate_rps": round(arrival_rate_rps, 2),
+            "queue_lag": queue_lag,
+            "cpu_util_pct": round(cpu_util_pct, 2),
+            "mem_util_pct": round(mem_util_pct, 2),
+            "last_latency_ms": round(last_latency_ms, 2),
+        }
+
+    def close(self):
+        self.consumer.close()
+
+
+def compute_batch_latency_stats(
+    event_timestamps_ms: list[int],
+    done_timestamp_ms: int,
+    l_max_ms: float = 2500.0,
+) -> dict:
+    """Menghitung latensi rata-rata, p95, dan jumlah pelanggaran SLA dalam satu batch."""
+    if not event_timestamps_ms:
+        return {"count": 0, "mean_ms": 0.0, "p95_ms": 0.0, "sla_violated": 0}
+    arr = np.maximum(0.0, done_timestamp_ms - np.asarray(event_timestamps_ms, dtype=np.float64))
+    return {
+        "count": int(arr.size),
+        "mean_ms": float(np.mean(arr)),
+        "p95_ms": float(np.percentile(arr, 95)),
+        "sla_violated": int(np.sum(arr > l_max_ms)),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Uji mandiri pembacaan telemetri Kafka & CPU")
+    parser.add_argument("--bootstrap-servers", default="localhost:9092")
+    parser.add_argument("--topic", default="sensor-events")
+    parser.add_argument("--duration", type=int, default=15, help="Durasi polling (detik)")
+    parser.add_argument("--interval", type=float, default=1.0, help="Jeda antar sampel (detik)")
+    parser.add_argument("--label", default="probe")
+    parser.add_argument("--out-dir", default="logs")
+    args = parser.parse_args()
+
+    os.makedirs(args.out_dir, exist_ok=True)
+    tel = StreamTelemetry(args.bootstrap_servers, args.topic)
+    rows = []
+
+    print(
+        f"TELEMETRY_START {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | "
+        f"topic={args.topic} | partisi={len(tel.partitions)} | offset_awal={tel.prev_end_offset:,} | "
+        f"logical_cpu={tel.cpu_logical}"
+    )
+
+    try:
+        t0 = time.perf_counter()
+        next_tick = t0 + args.interval
+        while time.perf_counter() - t0 < args.duration:
+            sleep_s = next_tick - time.perf_counter()
+            if sleep_s > 0:
+                time.sleep(sleep_s)
+            next_tick += args.interval
+
+            snap = tel.sample_state(committed_offset=0, last_latency_ms=0.0)
+            rows.append(snap)
+            print(
+                f"  [{snap['wall_time']}] end_offset={snap['end_offset']:,} | "
+                f"rate={snap['arrival_rate_rps']:,.1f} rec/s | cpu={snap['cpu_util_pct']:5.1f}% | "
+                f"ram={snap['mem_util_pct']:4.1f}%"
+            )
+    finally:
+        tel.close()
+
+    csv_path = os.path.join(args.out_dir, f"telemetry_{args.label}.csv")
+    if rows:
+        with open(csv_path, mode="w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+            writer.writeheader()
+            writer.writerows(rows)
+    print(f"TELEMETRY_END {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | tersimpan di: {csv_path}")
+
+
+if __name__ == "__main__":
+    main()
+
+
